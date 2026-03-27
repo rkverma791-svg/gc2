@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>GC Wallet</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: #ffc0cb;
+            text-align: center;
+            padding: 20px;
+        }
+
+        input, button {
+            padding: 10px;
+            margin: 5px;
+            width: 85%;
+            font-size: 16px;
+        }
+
+        button {
+            background: green;
+            color: white;
+            border: none;
+        }
+
+        canvas {
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>Global Currency (GC)</h2>
+
+<h1 id="balance">0 GC</h1>
+
+<input id="receiver" placeholder="Receiver Address"><br>
+<button onclick="pasteReceiver()">Paste</button><br>
+
+<input id="amount" placeholder="Amount"><br>
+<button onclick="send()">Send</button>
+
+<h3>Your Wallet QR</h3>
+<canvas id="qrcode"></canvas>
+
+<p id="owner"></p>
+<button onclick="copyOwner()">Copy Address</button>
+
+<script>
+
+// ---------------- CONFIG ----------------
+let OWNER = "1454d2717559abd53c81fb39d2d1e7bf24c6842301e8e4b99439cee68fe9ba1e";
+
+// ---------------- BLOCKCHAIN ----------------
+let blockchain = JSON.parse(localStorage.getItem("chain")) || [];
+
+// ---------------- HASH ----------------
+function hashBlock(block) {
+    return CryptoJS.SHA256(JSON.stringify(block)).toString();
+}
+
+// ---------------- GENESIS ----------------
+function createGenesis() {
+    if (blockchain.length === 0) {
+        let block = {
+            index: 0,
+            timestamp: Date.now(),
+            transactions: ["Genesis"],
+            previous_hash: "0",
+            nonce: 0
+        };
+        block.hash = JSON.stringify(block);
+        blockchain.push(block);
+        saveChain();
+    }
+}
+
+// ---------------- SAVE ----------------
+function saveChain() {
+    localStorage.setItem("chain", JSON.stringify(blockchain));
+}
+
+// ---------------- BALANCE ----------------
+function getBalance(name) {
+    let balance = 0;
+    blockchain.forEach(block => {
+        block.transactions.forEach(tx => {
+            if (typeof tx === "object") {
+                if (tx.sender === name) balance -= tx.amount;
+                if (tx.receiver === name) balance += tx.amount;
+            }
+        });
+    });
+    return Math.max(balance, 0);
+}
+
+// ---------------- ADD BLOCK ----------------
+function addBlock(tx) {
+    let last = blockchain[blockchain.length - 1];
+
+    let block = {
+        index: blockchain.length,
+        timestamp: Date.now(),
+        transactions: [tx],
+        previous_hash: last.hash,
+        nonce: 0
+    };
+
+    block.hash = JSON.stringify(block);
+    blockchain.push(block);
+    saveChain();
+}
+
+// ---------------- SEND ----------------
+function send() {
+    let receiver = document.getElementById("receiver").value.trim();
+    let amount = parseInt(document.getElementById("amount").value);
+
+    if (!receiver || !amount) {
+        alert("Enter receiver & amount");
+        return;
+    }
+
+    if (receiver === OWNER) {
+        alert("Sender and Receiver cannot be same");
+        return;
+    }
+
+    if (amount <= 0) {
+        alert("Amount must be greater than 0");
+        return;
+    }
+
+    if (getBalance(OWNER) < amount) {
+        alert("Insufficient balance");
+        return;
+    }
+
+    let tx = {
+        sender: OWNER,
+        receiver: receiver,
+        amount: amount
+    };
+
+    addBlock(tx);
+    updateBalance();
+
+    document.getElementById("receiver").value = "";
+    document.getElementById("amount").value = "";
+
+    alert("Transaction Sent Successfully");
+}
+
+// ---------------- BALANCE UPDATE ----------------
+function updateBalance() {
+    let bal = getBalance(OWNER);
+    document.getElementById("balance").innerText = bal + " GC";
+}
+
+// ---------------- COPY ----------------
+function copyOwner() {
+    navigator.clipboard.writeText(OWNER);
+    alert("Copied");
+}
+
+// ---------------- PASTE ----------------
+function pasteReceiver() {
+    navigator.clipboard.readText().then(text => {
+        document.getElementById("receiver").value = text;
+        updateQR(text);
+    });
+}
+
+// ---------------- QR ----------------
+function updateQR(data = OWNER) {
+    QRCode.toCanvas(document.getElementById("qrcode"), data, function (error) {
+        if (error) console.error(error);
+    });
+}
+
+// ---------------- INIT ----------------
+createGenesis();
+updateBalance();
+updateQR();
+document.getElementById("owner").innerText = OWNER;
+
+</script>
+
+<!-- CryptoJS for hashing -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+
+</body>
+</html>
